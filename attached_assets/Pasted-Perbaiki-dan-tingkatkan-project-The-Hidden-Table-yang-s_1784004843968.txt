@@ -1,0 +1,698 @@
+Perbaiki dan tingkatkan project “The Hidden Table” yang sudah ada.
+
+Project ini sudah memiliki:
+- React + TypeScript
+- sistem spread tarot
+- shuffle dan reveal kartu
+- Google Apps Script
+- Gemini AI
+- Reading Journal
+- Daily Reflection
+- localStorage
+- animasi dan tema misterius
+- integrasi generateReading yang sudah berhasil
+
+JANGAN:
+- membuat ulang project dari nol
+- mengganti desain utama
+- menghapus animasi yang sudah bagus
+- mengganti URL Apps Script
+- mengubah struktur request generateReading yang sudah bekerja
+- memasukkan Gemini API key ke frontend
+- menghapus fitur lama yang sudah berfungsi
+
+Fokus pada:
+1. memperbaiki bug
+2. merapikan struktur kode
+3. meningkatkan keamanan dan stabilitas
+4. menambahkan fitur baru yang relevan
+5. memastikan project siap dijalankan di Replit, GitHub, dan Vercel
+
+==================================================
+A. PERBAIKI SISTEM SPREAD
+==================================================
+
+Periksa file definisi spread, kemungkinan berada di:
+
+src/data/spreads.ts
+
+Pastikan spread berikut memiliki jumlah dan posisi kartu yang benar.
+
+1. One Card
+Jumlah kartu: 1
+Posisi:
+- Reflection
+
+2. Three Cards
+Jumlah kartu: 3
+Posisi:
+- Past
+- Present
+- Possible Direction
+
+3. Five Cards
+Jumlah kartu: 5
+Posisi:
+- Current Situation
+- Hidden Influence
+- Challenge
+- Guidance
+- Possible Direction
+
+4. Relationship Spread
+Jumlah kartu: 5
+Posisi:
+- You
+- The Other Person
+- The Connection
+- The Challenge
+- Guidance
+
+5. Career Spread
+Jumlah kartu: 5
+Posisi:
+- Current Position
+- Opportunity
+- Obstacle
+- Hidden Strength
+- Guidance
+
+6. Decision Spread
+Jumlah kartu: 5
+Posisi:
+- Choice A
+- Choice B
+- Risk
+- Opportunity
+- Guidance
+
+7. Shadow Reflection
+Jumlah kartu: 5
+Posisi:
+- Hidden Fear
+- Hidden Strength
+- Lesson
+- Healing
+- Growth
+
+Aturan:
+- spread.cardCount harus sesuai jumlah positions
+- pengguna tidak bisa melanjutkan sebelum jumlah kartu lengkap
+- kartu yang sama tidak boleh terpilih dua kali
+- setiap kartu harus terhubung ke posisi spread berdasarkan urutan
+- payload ke Apps Script harus selalu membawa jumlah kartu yang benar
+- Card Selection dan Reading Result harus menggunakan layout spread yang sama
+- tampilkan progress seperti “3 dari 5 kartu dipilih”
+
+==================================================
+B. HUBUNGKAN DAILY REFLECTION KE APPS SCRIPT
+==================================================
+
+Daily Reflection saat ini kemungkinan masih memakai kartu random lokal.
+
+Ganti agar mengambil data dari endpoint Apps Script:
+
+GET:
+API_URL?action=getDailyCard
+
+Gunakan URL Apps Script yang sudah ada di project.
+
+Response contoh:
+
+{
+  "success": true,
+  "data": {
+    "date": "2026-07-14",
+    "orientation": "upright",
+    "reflection": "...",
+    "card": {
+      "id": 17,
+      "name": "The Star",
+      "upright": "...",
+      "reversed": "...",
+      "keywords": "..."
+    }
+  }
+}
+
+Aturan:
+- daily card harus sama pada tanggal yang sama
+- simpan hasil di localStorage sebagai cache
+- gunakan API sebagai sumber utama
+- jika API gagal, gunakan cache
+- jika tidak ada cache, gunakan fallback lokal
+- jangan mengambil kartu baru setiap refresh
+- tambahkan loading, error, dan retry state
+- tombol “Save to Journal” harus bekerja
+
+==================================================
+C. SAMAKAN BATAS PERTANYAAN
+==================================================
+
+Backend Apps Script membatasi pertanyaan maksimal 300 karakter.
+
+Pastikan frontend juga:
+- maksimal 300 karakter
+- tampilkan counter seperti 132/300
+- tombol lanjut nonaktif jika pertanyaan kosong
+- trim whitespace
+- jangan mengirim pertanyaan lebih dari 300 karakter
+- tampilkan pesan validasi yang jelas
+
+==================================================
+D. RAPIKAN STRUKTUR READING RESULT
+==================================================
+
+Jangan simpan hasil AI ke field bernama reflection jika sebenarnya berisi seluruh output.
+
+Gunakan tipe data yang lebih jelas:
+
+interface ReadingResult {
+  id: string;
+  readingId?: string;
+  createdAt: string;
+  question: string;
+  category: string;
+  spreadId: string;
+  spreadName: string;
+  cards: SelectedCard[];
+  aiResult: string;
+  favorite: boolean;
+  personalNote?: string;
+  moodBefore?: string;
+  moodAfter?: string;
+}
+
+Lakukan migrasi data localStorage lama jika memungkinkan.
+
+Jangan membuat aplikasi crash jika ada data journal versi lama.
+
+==================================================
+E. PERBAIKI READING JOURNAL
+==================================================
+
+Reading Journal harus memiliki:
+
+- daftar reading tersimpan
+- pencarian berdasarkan pertanyaan
+- filter spread
+- filter favorites only
+- sorting terbaru dan terlama
+- buka detail reading
+- hapus satu reading
+- hapus semua reading
+- modal konfirmasi
+- empty state
+- toast notification
+- tidak menyimpan reading yang sama dua kali
+
+Tambahkan:
+- tombol favorite
+- personal note
+- mood before
+- mood after
+- ekspor reading sebagai gambar
+- share hasil melalui Web Share API
+- fallback copy ke clipboard
+
+Untuk personal note, tampilkan dua pertanyaan:
+
+- “Bagian mana yang paling terasa relevan?”
+- “Tindakan kecil apa yang akan kamu lakukan setelah reading ini?”
+
+==================================================
+F. FITUR QUESTION SUGGESTIONS
+==================================================
+
+Saat pengguna memilih kategori, tampilkan contoh pertanyaan.
+
+Love:
+- Apa yang perlu aku pahami tentang hubungan ini?
+- Pola apa yang terus berulang dalam hubunganku?
+- Apa yang perlu aku komunikasikan dengan lebih jujur?
+
+Career:
+- Apa yang perlu aku fokuskan dalam perkembangan karierku?
+- Hambatan apa yang belum aku sadari?
+- Kemampuan apa yang perlu aku kembangkan?
+
+Education:
+- Apa yang perlu aku perhatikan dalam proses belajarku?
+- Bagaimana cara menjaga konsistensi?
+- Apa yang menghambat perkembanganku?
+
+Personal Growth:
+- Pola apa yang perlu aku lepaskan?
+- Apa kekuatan yang belum aku gunakan?
+- Apa yang perlu aku terima dari diriku?
+
+Decision:
+- Apa yang perlu aku pertimbangkan sebelum memilih?
+- Risiko apa yang belum aku lihat?
+- Nilai apa yang harus menjadi dasar keputusanku?
+
+General:
+- Apa yang perlu aku pahami saat ini?
+- Energi apa yang sedang memengaruhi hidupku?
+- Apa yang perlu aku lihat dari sudut pandang berbeda?
+
+Ketika pengguna menekan suggestion:
+- isi textarea otomatis
+- tetap bisa diedit
+- jangan langsung mengirim reading
+
+==================================================
+G. FITUR CLARIFYING CARD
+==================================================
+
+Setelah hasil AI selesai, tambahkan fitur:
+
+“Draw One Clarifying Card”
+
+Aturan:
+- maksimal satu clarifying card per reading
+- gunakan kartu yang belum terpilih
+- posisi kartu: Clarification
+- animasi shuffle singkat
+- kartu flip
+- kirim pertanyaan follow-up ke Apps Script menggunakan kartu lama + kartu penjelas
+- jangan menghapus hasil awal
+- tampilkan hasil clarifying di bawah hasil utama
+- simpan ke journal
+- cegah request ganda
+
+Jika backend belum memiliki action khusus, gunakan generateReading dengan spread:
+
+“Clarifying Card”
+
+dan sertakan:
+- pertanyaan asli
+- konteks hasil awal
+- kartu penjelas
+- position: Clarification
+
+==================================================
+H. FITUR ASK THE KEEPER AGAIN
+==================================================
+
+Tambahkan satu pertanyaan lanjutan per reading.
+
+Contoh:
+- Bagaimana cara menerapkan Guidance ini?
+- Apa yang perlu aku lakukan minggu ini?
+- Bagian mana yang paling perlu diperhatikan?
+
+Aturan:
+- gunakan kartu yang sama
+- jangan memilih kartu baru
+- maksimal satu follow-up untuk versi MVP
+- tampilkan loading The Keeper
+- simpan hasil follow-up di journal
+- jangan mengirim request otomatis dua kali
+- tombol nonaktif saat request berjalan
+
+==================================================
+I. AI REQUEST STABILITY
+==================================================
+
+Pastikan file service API:
+- menggunakan action persis “generateReading”
+- menggunakan Content-Type text/plain;charset=utf-8
+- timeout 150 detik
+- menggunakan AbortController
+- menampilkan pesan backend sebenarnya
+- tidak memanggil API dua kali karena React Strict Mode
+- memakai useRef atau request guard
+- tidak mengirim request saat data kartu belum lengkap
+- retry memakai data yang sama
+- tidak mengacak ulang kartu saat retry
+
+Tambahkan log aman:
+
+console.log("[HiddenTable] payload:", payload);
+console.log("[HiddenTable] response:", data);
+
+Jangan log:
+- API key
+- token
+- data sensitif lain
+
+==================================================
+J. VALIDASI FRONTEND
+==================================================
+
+Sebelum request:
+- question wajib ada
+- question maksimal 300 karakter
+- spread wajib ada
+- cards harus array
+- jumlah cards harus sama dengan spread.cardCount
+- setiap card harus punya id, name, position, orientation, meaning
+- orientation hanya upright atau reversed
+- position tidak boleh kosong
+- kartu tidak boleh duplikat
+
+Jika tidak valid:
+- jangan kirim API
+- tampilkan toast atau panel error
+- tetap simpan state pengguna
+
+==================================================
+K. RATE LIMIT FRONTEND
+==================================================
+
+Tambahkan proteksi ringan di frontend:
+
+- maksimal 1 request aktif pada satu waktu
+- tombol generate nonaktif saat loading
+- cooldown 10 detik setelah request sukses atau gagal
+- jangan membuat loop useEffect
+- jangan mengirim ulang otomatis tanpa aksi pengguna
+- retry maksimal 2 kali dari frontend
+- tampilkan pesan jika pengguna menekan terlalu cepat
+
+Catatan:
+Frontend rate limit bukan keamanan utama, tetapi tetap membantu UX.
+
+==================================================
+L. READING STREAK DAN MEMBER LEVEL
+==================================================
+
+Tambahkan gamification ringan yang tidak mendorong penggunaan berlebihan.
+
+Reading streak:
+- hitung kunjungan Daily Reflection berturut-turut
+- simpan di localStorage
+- reset jika melewati satu hari
+- tampilkan di Main Chamber
+
+Member level berdasarkan jumlah reading:
+
+0–2:
+New Visitor
+
+3–7:
+Seeker
+
+8–15:
+Observer
+
+16–30:
+Reader
+
+31+:
+Keeper’s Witness
+
+Tampilkan:
+- level
+- total reading
+- daily streak
+- progress ke level berikutnya
+
+Jangan gunakan sistem gambling, loot box, atau hadiah manipulatif.
+
+==================================================
+M. RECENT READING
+==================================================
+
+Di Main Chamber tampilkan card:
+
+“Continue Your Last Reflection”
+
+Isi:
+- pertanyaan singkat
+- spread
+- tanggal
+- jumlah kartu
+- tombol buka detail
+
+Jika belum ada reading:
+- jangan tampilkan card
+- tampilkan CTA Begin a Reading
+
+==================================================
+N. CARD CONNECTIONS
+==================================================
+
+Pada halaman hasil, setiap kartu bisa diklik.
+
+Modal detail kartu menampilkan:
+- nama kartu
+- orientasi
+- posisi
+- keywords
+- upright meaning
+- reversed meaning
+- meaning yang aktif
+- element
+- symbolism jika tersedia
+- kaitannya dengan spread saat ini
+
+Gunakan data kartu yang sudah ada.
+Jangan memanggil AI baru hanya untuk modal detail.
+
+==================================================
+O. EXPORT DAN SHARE
+==================================================
+
+Tambahkan “Save as Image”.
+
+Gunakan library ringan seperti html-to-image.
+
+Export hanya area ringkasan, bukan seluruh teks panjang.
+
+Isi gambar:
+- logo The Hidden Table
+- pertanyaan
+- spread
+- nama kartu
+- orientasi
+- ringkasan hasil maksimal 500–700 karakter
+- disclaimer
+- tanggal
+
+Jangan ikut export:
+- tombol
+- navbar
+- modal
+- toast
+
+Tambahkan:
+- Web Share API
+- fallback copy clipboard
+- toast sukses atau gagal
+
+==================================================
+P. ANIMASI BARU
+==================================================
+
+Pertahankan nuansa misterius dan elegan.
+
+1. Main Chamber
+- table glow berdenyut sangat halus
+- deck melayang maksimal 3px
+- candle flicker natural
+- menu muncul dengan stagger
+- recent reading card fade dari bawah
+
+2. Spread Selector
+- spread card masuk stagger
+- preview posisi kartu bergerak halus
+- selected spread mendapat border emas
+- spread lain sedikit meredup
+
+3. Card Selection
+- slot kosong memiliki outline emas redup
+- kartu bergerak dari deck ke slot
+- kartu yang dipilih tidak bisa dipilih ulang
+- progress berubah dengan animasi
+
+4. Reveal
+- flip 3D
+- delay antar kartu
+- partikel emas ringan
+- reversed card tampil terbalik
+- nama kartu muncul setelah flip selesai
+
+5. AI Loading
+Tampilkan simbol lingkaran mistis dan teks bergantian:
+
+- The Keeper is studying the cards…
+- Patterns are beginning to emerge…
+- Your reflection is being prepared…
+
+Tambahkan:
+- fade antar teks
+- progress visual non-persentase
+- tombol cancel
+- jangan gunakan spinner biasa
+
+6. AI Result
+- panel masuk dari bawah
+- heading muncul bertahap
+- markdown dirender dengan benar
+- tombol Show Full Result
+- jangan pakai typewriter lambat
+
+7. Journal
+- item muncul stagger
+- favorite glow emas tipis
+- delete fade + scale
+- layout animation saat list berubah
+
+8. Toast
+- Reading saved
+- Added to favorites
+- Removed from favorites
+- Copied to clipboard
+- Export completed
+- Retry started
+- Daily reflection saved
+- Clarifying card added
+
+==================================================
+Q. RESPONSIVE DAN ACCESSIBILITY
+==================================================
+
+Pastikan:
+- tidak ada horizontal scroll
+- tombol minimal tinggi 44px
+- modal tidak keluar layar
+- grid archive 2 kolom di HP
+- hasil AI mudah dibaca
+- card selection tidak membuat body melebar
+- focus state terlihat
+- tombol memiliki aria-label
+- modal bisa ditutup dengan Escape
+- tab navigation berfungsi
+- kontras warna cukup
+- prefers-reduced-motion dihormati
+
+Pada mobile:
+- kurangi partikel
+- kurangi blur
+- susun hasil reading vertikal
+- jangan bergantung pada hover
+
+==================================================
+R. PROJECT CONFIGURATION
+==================================================
+
+Rapikan project agar tidak tergantung workspace khusus.
+
+Periksa:
+- package.json
+- tsconfig.json
+- vite.config.ts
+- path alias
+- dependency workspace:
+- dependency catalog:
+- import dari /mnt
+- package internal Replit/Bolt yang tidak tersedia di luar workspace
+
+Tujuan:
+- npm install berjalan normal
+- npm run dev berjalan
+- npm run build berhasil
+- npm run typecheck berhasil
+- project siap GitHub dan Vercel
+
+Gunakan dependency versi publik yang stabil.
+
+Jangan menghapus package penting tanpa menggantinya.
+
+==================================================
+S. ERROR HANDLING
+==================================================
+
+Tambahkan Error Boundary React.
+
+Jika terjadi runtime error:
+- jangan tampil white screen
+- tampilkan halaman error bergaya The Hidden Table
+- tombol Reload Chamber
+- tombol Return Home
+- detail error hanya di console
+
+Tambahkan safe defaults:
+- cards ?? []
+- spreads ?? []
+- aiResult ?? ""
+- journal ?? []
+- settings ?? defaultSettings
+
+Jangan memanggil .map() pada undefined.
+
+==================================================
+T. TESTING WAJIB
+==================================================
+
+Setelah selesai, tes seluruh alur:
+
+1. One Card memilih 1 kartu
+2. Three Cards memilih 3 kartu
+3. Five Cards memilih 5 kartu
+4. Relationship memilih 5 kartu
+5. Career memilih 5 kartu
+6. Decision memilih 5 kartu
+7. Shadow Reflection memilih 5 kartu
+8. Generate AI berhasil
+9. Retry berhasil
+10. Request tidak terkirim dua kali
+11. Daily Card berasal dari API
+12. Daily Card sama setelah refresh
+13. Save Journal
+14. Favorite
+15. Search Journal
+16. Filter Journal
+17. Delete
+18. Share
+19. Export Image
+20. Personal Notes
+21. Mood Before dan After
+22. Clarifying Card
+23. Ask The Keeper Again
+24. Recent Reading
+25. Reading Streak
+26. Member Level
+27. Reload browser
+28. Mobile view
+29. npm run build
+30. TypeScript tanpa error
+
+==================================================
+U. PRIORITAS IMPLEMENTASI
+==================================================
+
+Kerjakan berurutan:
+
+1. Perbaiki spread card count
+2. Perbaiki validasi
+3. Hubungkan Daily Card ke Apps Script
+4. Samakan limit pertanyaan
+5. Rapikan ReadingResult dan journal
+6. Cegah API request ganda
+7. Tambahkan timeout dan error handling
+8. Tambahkan Question Suggestions
+9. Tambahkan Personal Notes dan mood
+10. Tambahkan Clarifying Card
+11. Tambahkan Ask The Keeper Again
+12. Tambahkan Recent Reading
+13. Tambahkan Streak dan Member Level
+14. Tambahkan Share dan Export
+15. Tambahkan Card Connections
+16. Rapikan animasi
+17. Rapikan konfigurasi build
+18. Jalankan testing lengkap
+
+Jangan berhenti setelah hanya membuat UI.
+
+Pastikan semua fitur memiliki logika nyata, state, localStorage, validasi, loading, error handling, dan tombol yang benar-benar bekerja.
+
+Sebelum selesai, tampilkan ringkasan:
+- file yang diubah
+- bug yang diperbaiki
+- fitur yang ditambahkan
+- fitur yang masih menggunakan fallback
+- hasil npm run build
+- hasil typecheck
