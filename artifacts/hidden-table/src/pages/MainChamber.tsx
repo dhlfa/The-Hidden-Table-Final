@@ -42,9 +42,25 @@ export function MainChamber() {
   return (
     <PageTransition>
       <div className="min-h-screen flex flex-col items-center justify-center px-4 py-8">
-        <motion.h1 initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
-          className="font-cinzel text-2xl md:text-3xl text-cream tracking-wide mb-2">The Hidden Table</motion.h1>
+        <motion.h1
+          initial={{ opacity: 0, y: -10 }}
+          animate={reducedMotion
+            ? { opacity: 1, y: 0 }
+            : { opacity: 1, y: 0, backgroundPositionX: ['0%', '200%'] }}
+          transition={{
+            opacity: { duration: 0.8, ease: [0.16, 1, 0.3, 1] },
+            y: { duration: 0.8, ease: [0.16, 1, 0.3, 1] },
+            backgroundPositionX: { duration: 8, repeat: Infinity, ease: 'linear', delay: 0.8 },
+          }}
+          className="font-cinzel text-2xl md:text-3xl tracking-wide mb-2 bg-clip-text text-transparent"
+          style={{
+            backgroundImage: 'linear-gradient(90deg, #E8E4D8 0%, #C8A75B 25%, #E3C778 50%, #C8A75B 75%, #E8E4D8 100%)',
+            backgroundSize: '200% auto',
+            WebkitBackgroundClip: 'text',
+          }}
+        >
+          The Hidden Table
+        </motion.h1>
         <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, delay: 0.3 }}
           className="font-cormorant text-base text-muted italic mb-8">Ruang ini menanti pertanyaan Anda.</motion.p>
 
@@ -86,15 +102,26 @@ export function MainChamber() {
           className="glass-panel rounded-xl px-4 py-3 mb-6 max-w-sm w-full">
           <div className="flex items-center justify-between mb-1.5">
             <span className="font-cinzel text-xs text-gold-light">{memberInfo.level.name}</span>
-            <span className="font-inter text-[11px] text-muted">
-              🔥 {streak.current} hari beruntun{streak.longest > streak.current ? ` · rekor ${streak.longest}` : ''}
+            <span className="font-inter text-[11px] text-muted flex items-center gap-1">
+              <motion.span
+                animate={reducedMotion ? {} : { scale: [1, 1.25, 1], rotate: [0, -6, 6, 0] }}
+                transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
+                style={{ display: 'inline-block' }}
+              >
+                🔥
+              </motion.span>
+              {streak.current} hari beruntun{streak.longest > streak.current ? ` · rekor ${streak.longest}` : ''}
             </span>
           </div>
           {memberInfo.next && (
             <>
               <div className="h-1.5 rounded-full bg-midnight-light/60 overflow-hidden">
-                <div className="h-full bg-gradient-to-r from-gold/40 to-gold-light/60 transition-all"
-                  style={{ width: `${Math.round(memberInfo.progress * 100)}%` }} />
+                <motion.div
+                  className="h-full bg-gradient-to-r from-gold/40 to-gold-light/60"
+                  initial={{ width: 0 }}
+                  animate={{ width: `${Math.round(memberInfo.progress * 100)}%` }}
+                  transition={{ duration: 1, ease: [0.16, 1, 0.3, 1], delay: 0.6 }}
+                />
               </div>
               <p className="font-inter text-[10px] text-muted mt-1">Menuju {memberInfo.next.name}</p>
             </>
@@ -104,10 +131,13 @@ export function MainChamber() {
         {isMobile ? (
           <motion.div variants={staggerContainer} initial="initial" animate="animate" className="w-full max-w-sm space-y-3">
             {menuItems.map((item) => (
-              <motion.button key={item.to} variants={staggerItem} whileTap={{ scale: 0.97 }}
+              <motion.button key={item.to} variants={staggerItem} whileTap={{ scale: 0.95 }}
+                whileHover={{ x: 4 }}
                 onClick={() => navigate(item.to)}
-                className="w-full glass-panel rounded-xl p-4 flex items-center gap-4 hover:border-gold/30 transition-colors touch-target text-left">
-                <item.icon className="w-5 h-5 text-gold/60 flex-shrink-0" strokeWidth={1.5} />
+                className="w-full glass-panel rounded-xl p-4 flex items-center gap-4 hover:border-gold/30 transition-colors touch-target text-left group">
+                <motion.span whileHover={{ rotate: 12, scale: 1.15 }} transition={{ type: 'spring', stiffness: 300, damping: 15 }}>
+                  <item.icon className="w-5 h-5 text-gold/60 flex-shrink-0 group-hover:text-gold-light transition-colors" strokeWidth={1.5} />
+                </motion.span>
                 <span className="font-cinzel text-base text-cream">{item.label}</span>
               </motion.button>
             ))}
@@ -116,10 +146,13 @@ export function MainChamber() {
           <motion.div variants={staggerContainer} initial="initial" animate="animate"
             className="flex flex-wrap justify-center gap-3 max-w-3xl">
             {menuItems.map((item) => (
-              <motion.button key={item.to} variants={staggerItem} whileHover={{ y: -4, scale: 1.05 }} whileTap={{ scale: 0.97 }}
+              <motion.button key={item.to} variants={staggerItem} whileHover={{ y: -6, scale: 1.06 }} whileTap={{ scale: 0.96 }}
+                transition={{ type: 'spring', stiffness: 300, damping: 18 }}
                 onClick={() => navigate(item.to)}
-                className="glass-panel rounded-xl px-5 py-3 flex items-center gap-2.5 hover:border-gold/40 hover:shadow-gold-sm transition-all touch-target whitespace-nowrap">
-                <item.icon className="w-4 h-4 text-gold/60" strokeWidth={1.5} />
+                className="glass-panel rounded-xl px-5 py-3 flex items-center gap-2.5 hover:border-gold/40 hover:shadow-gold-sm transition-all touch-target whitespace-nowrap group">
+                <motion.span whileHover={{ rotate: -10, scale: 1.2 }} transition={{ type: 'spring', stiffness: 300, damping: 15 }}>
+                  <item.icon className="w-4 h-4 text-gold/60 group-hover:text-gold-light transition-colors" strokeWidth={1.5} />
+                </motion.span>
                 <span className="font-cinzel text-sm text-cream">{item.label}</span>
               </motion.button>
             ))}
