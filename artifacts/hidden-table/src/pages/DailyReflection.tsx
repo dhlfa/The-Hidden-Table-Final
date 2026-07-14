@@ -119,11 +119,17 @@ export function DailyReflection() {
                     style={{ width: 200, height: 200, background: `radial-gradient(circle, ${dailyCard?.card.accentColor}20 0%, transparent 70%)` }} />
                   <div className="relative">
                     <TarotCard card={dailyCard?.card} orientation={dailyCard?.orientation} revealed size="lg" />
-                    <button onClick={handleToggleFavorite} aria-label={dailyCard?.favorite ? 'Hapus dari favorit' : 'Tandai sebagai favorit'}
+                    <motion.button
+                      onClick={handleToggleFavorite}
+                      whileTap={{ scale: 0.8 }}
+                      whileHover={{ scale: 1.1 }}
+                      animate={dailyCard?.favorite ? { scale: [1, 1.3, 1] } : {}}
+                      transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                      aria-label={dailyCard?.favorite ? 'Hapus dari favorit' : 'Tandai sebagai favorit'}
                       aria-pressed={!!dailyCard?.favorite}
                       className="absolute -top-2 -right-2 w-8 h-8 rounded-full glass-panel flex items-center justify-center touch-target text-muted hover:text-gold transition-colors">
                       <Star className="w-4 h-4" strokeWidth={1.5} fill={dailyCard?.favorite ? 'currentColor' : 'none'} style={{ color: dailyCard?.favorite ? '#C8A75B' : undefined }} />
-                    </button>
+                    </motion.button>
                   </div>
                   <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.5 }} className="text-center mt-6 max-w-md">
                     <h3 className="font-cinzel text-xl text-cream mb-1">{dailyCard?.card.name}</h3>
@@ -134,11 +140,17 @@ export function DailyReflection() {
                   <div className="mt-8 w-full max-w-md">
                     <p className="font-cinzel text-xs text-gold-light mb-2 text-center">Bagaimana perasaan Anda hari ini?</p>
                     <div className="flex flex-wrap justify-center gap-2 mb-6">
-                      {MOOD_OPTIONS.map((mood) => (
-                        <button key={mood} onClick={() => handleMood(mood)}
-                          className={`px-3 py-1.5 rounded-full text-xs font-inter transition-all touch-target ${dailyCard?.mood === mood ? 'bg-gold/20 border border-gold/50 text-cream' : 'bg-midnight-light/40 border border-cream/10 text-muted hover:border-gold/20'}`}>
+                      {MOOD_OPTIONS.map((mood, i) => (
+                        <motion.button key={mood}
+                          initial={{ opacity: 0, y: 6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ duration: 0.3, delay: i * 0.05 }}
+                          whileHover={{ scale: 1.08 }}
+                          whileTap={{ scale: 0.92 }}
+                          onClick={() => handleMood(mood)}
+                          className={`px-3 py-1.5 rounded-full text-xs font-inter transition-colors touch-target ${dailyCard?.mood === mood ? 'bg-gold/20 border border-gold/50 text-cream' : 'bg-midnight-light/40 border border-cream/10 text-muted hover:border-gold/20'}`}>
                           {mood}
-                        </button>
+                        </motion.button>
                       ))}
                     </div>
                     <label htmlFor="daily-note" className="font-cinzel text-xs text-gold-light mb-2 block text-center">Catatan Pribadi</label>
@@ -158,20 +170,32 @@ export function DailyReflection() {
                     <MysticButton variant="ghost" size="md" onClick={() => setShowHistory((v) => !v)}>{showHistory ? 'Sembunyikan Riwayat' : 'Lihat Riwayat'}</MysticButton>
                   </div>
 
-                  {showHistory && (
-                    <div className="mt-6 w-full max-w-md space-y-2">
-                      {history.length === 0 ? (
-                        <p className="text-center font-cormorant text-sm text-muted italic">Belum ada riwayat kartu harian lainnya.</p>
-                      ) : history.map((h) => (
-                        <div key={h.date} className="glass-panel rounded-lg p-3 flex items-center justify-between gap-3">
-                          <div>
-                            <p className="font-cinzel text-xs text-cream">{h.card.name} {h.favorite && '★'}</p>
-                            <p className="font-inter text-[10px] text-muted">{formatDate(h.date)}{h.mood ? ` · ${h.mood}` : ''}</p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                  <AnimatePresence>
+                    {showHistory && (
+                      <motion.div
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: 'auto' }}
+                        exit={{ opacity: 0, height: 0 }}
+                        transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                        className="mt-6 w-full max-w-md space-y-2 overflow-hidden"
+                      >
+                        {history.length === 0 ? (
+                          <p className="text-center font-cormorant text-sm text-muted italic">Belum ada riwayat kartu harian lainnya.</p>
+                        ) : history.map((h, i) => (
+                          <motion.div key={h.date}
+                            initial={{ opacity: 0, x: -8 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            transition={{ duration: 0.3, delay: i * 0.05 }}
+                            className="glass-panel rounded-lg p-3 flex items-center justify-between gap-3">
+                            <div>
+                              <p className="font-cinzel text-xs text-cream">{h.card.name} {h.favorite && '★'}</p>
+                              <p className="font-inter text-[10px] text-muted">{formatDate(h.date)}{h.mood ? ` · ${h.mood}` : ''}</p>
+                            </div>
+                          </motion.div>
+                        ))}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </motion.div>
               )}
             </AnimatePresence>

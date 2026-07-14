@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { PageTransition } from '../components/ui/PageTransition';
 import { BackButton } from '../components/ui/BackButton';
 import { MysticButton } from '../components/ui/MysticButton';
@@ -89,10 +89,25 @@ export function CardSelection() {
             </p>
           </div>
           <div className="flex justify-center mb-6">
-            <div className="glass-panel rounded-full px-5 py-2 flex items-center gap-3">
-              <span className="font-cinzel text-sm text-gold-light">{chosenCards.length} / {requiredCount}</span>
+            <motion.div
+              className="glass-panel rounded-full px-5 py-2 flex items-center gap-3"
+              animate={chosenCards.length === requiredCount ? { scale: [1, 1.08, 1], boxShadow: ['0 0 0 rgba(200,167,91,0)', '0 0 16px rgba(200,167,91,0.35)', '0 0 0 rgba(200,167,91,0)'] } : {}}
+              transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+            >
+              <AnimatePresence mode="popLayout">
+                <motion.span
+                  key={chosenCards.length}
+                  initial={{ opacity: 0, y: -8, scale: 0.8 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 8, scale: 0.8 }}
+                  transition={{ duration: 0.25 }}
+                  className="font-cinzel text-sm text-gold-light inline-block"
+                >
+                  {chosenCards.length} / {requiredCount}
+                </motion.span>
+              </AnimatePresence>
               <span className="text-xs font-inter text-muted">kartu dipilih</span>
-            </div>
+            </motion.div>
           </div>
           {!allSelected ? (
             <CardDeck

@@ -10,6 +10,7 @@ import { useReadingSessionContext } from '../hooks/readingSessionContext';
 import { useSettings } from '../hooks/useSettings';
 import { soundManager } from '../services/sound';
 import { QUESTION_MAX_LENGTH } from '../services/hiddenTableApi';
+import { staggerContainer, staggerItem } from '../animations/presets';
 import type { Spread, ReadingCategory } from '../types';
 
 const categories: ReadingCategory[] = ['General', 'Love', 'Career', 'Decision', 'Spiritual', 'Shadow Work'];
@@ -64,22 +65,26 @@ export function ReadingRoom() {
             {step === 'spread' ? (
               <motion.div
                 key="spread"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
+                variants={staggerContainer}
+                initial="initial"
+                animate="animate"
+                exit={{ opacity: 0, x: -20, transition: { duration: 0.2 } }}
                 className="grid grid-cols-1 md:grid-cols-2 gap-3"
               >
                 {spreads.map((spread) => (
-                  <button
+                  <motion.button
                     key={spread.id}
+                    variants={staggerItem}
+                    whileHover={{ y: -3, scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
                     type="button"
                     onClick={() => handleSelectSpread(spread)}
-                    className={`glass-panel rounded-xl p-4 text-left transition-all hover:border-gold/30 hover:shadow-gold-sm touch-target ${selectedSpread?.id === spread.id ? 'border-gold/50 shadow-gold-sm' : ''}`}
+                    className={`glass-panel rounded-xl p-4 text-left transition-colors hover:border-gold/30 hover:shadow-gold-sm touch-target ${selectedSpread?.id === spread.id ? 'border-gold/50 shadow-gold-sm' : ''}`}
                   >
                     <h3 className="font-cinzel text-base text-cream mb-1">{spread.name}</h3>
                     <p className="font-cormorant text-sm text-muted italic">{spread.description}</p>
                     <p className="font-inter text-xs text-gold/60 mt-2">{spread.cardCount} kartu</p>
-                  </button>
+                  </motion.button>
                 ))}
               </motion.div>
             ) : (
@@ -87,23 +92,26 @@ export function ReadingRoom() {
                 key="question"
                 initial={{ opacity: 0, x: 20 }}
                 animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
+                exit={{ opacity: 0, x: -20, transition: { duration: 0.2 } }}
                 className="flex flex-col gap-6"
               >
                 <div>
                   <label className="font-cinzel text-sm text-gold-light mb-3 block">Kategori</label>
-                  <div className="flex flex-wrap gap-2">
+                  <motion.div variants={staggerContainer} initial="initial" animate="animate" className="flex flex-wrap gap-2">
                     {categories.map((cat) => (
-                      <button
+                      <motion.button
                         key={cat}
+                        variants={staggerItem}
+                        whileHover={{ scale: 1.06 }}
+                        whileTap={{ scale: 0.94 }}
                         type="button"
                         onClick={() => setCategory(cat)}
-                        className={`px-4 py-2 rounded-full text-xs font-inter transition-all touch-target ${category === cat ? 'bg-gold/20 border border-gold/50 text-cream' : 'bg-midnight-light/40 border border-cream/10 text-muted hover:border-gold/20'}`}
+                        className={`px-4 py-2 rounded-full text-xs font-inter transition-colors touch-target ${category === cat ? 'bg-gold/20 border border-gold/50 text-cream' : 'bg-midnight-light/40 border border-cream/10 text-muted hover:border-gold/20'}`}
                       >
                         {cat}
-                      </button>
+                      </motion.button>
                     ))}
-                  </div>
+                  </motion.div>
                 </div>
                 <div>
                   <label htmlFor="reading-question" className="font-cinzel text-sm text-gold-light mb-3 block">Pertanyaan Anda</label>
@@ -122,21 +130,30 @@ export function ReadingRoom() {
                     <span>{question.length} / {QUESTION_MAX_LENGTH}</span>
                   </div>
                 </div>
-                <div>
+                <motion.div
+                  key={category}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.35 }}
+                >
                   <p className="font-cinzel text-xs text-gold/60 mb-2">Contoh Pertanyaan</p>
                   <div className="flex flex-col gap-2">
-                    {exampleQuestions[category].map((example) => (
-                      <button
+                    {exampleQuestions[category].map((example, i) => (
+                      <motion.button
                         key={example}
+                        initial={{ opacity: 0, x: -6 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ duration: 0.3, delay: i * 0.06 }}
+                        whileHover={{ x: 3 }}
                         type="button"
                         onClick={() => setQuestion(example)}
                         className="text-left font-cormorant text-sm text-muted hover:text-cream transition-colors italic"
                       >
                         “{example}”
-                      </button>
+                      </motion.button>
                     ))}
                   </div>
-                </div>
+                </motion.div>
                 <div className="flex gap-3">
                   <MysticButton variant="ghost" onClick={() => setStep('spread')}>Kembali</MysticButton>
                   <MysticButton variant="primary" onClick={handleStart} disabled={isQuestionTooShort} fullWidth>
