@@ -1,23 +1,17 @@
 /**
- * UserData.gs — cloud journal, favorites, collections, settings, stats.
- * Depends on the session helpers defined in Auth.gs (htFindSession_, htSheet_,
- * htRespond_, htFail_) — paste both files into the same Apps Script project.
+ * UserData.gs — cloud journal, favorites, collections, settings, stats, daily
+ * card history. Depends on helpers defined in Auth.gs (htFindSession_,
+ * htSheet_, htFail_) and on the global `SPREADSHEET`/`jsonResponse` already
+ * defined in your existing Code.gs — paste all three files into the same
+ * Apps Script project.
  *
- * SHEET SETUP — create these tabs alongside Users/Sessions:
- *
- *   UserReadings        | reading_id | user_id | data_json | favorite | created_at | updated_at
- *   UserSettings        | user_id | language | sound | reduce_motion | animation_level | theme | updated_at
- *   FavoriteCards       | user_id | card_id | created_at
- *   Collections         | collection_id | user_id | name | description | created_at
- *   CollectionReadings  | collection_id | reading_id
- *
- * All functions below resolve `user_id` from the session token — a client can
- * never pass its own user_id and have it trusted.
+ * Column order below matches `setupUserDatabase()` exactly. All functions
+ * resolve `user_id` from the session token — a client can never pass its own
+ * user_id and have it trusted.
  */
 
-function tryHandleExtendedUserDataAction(params, e) {
-  var action = params.action;
-  var session = null;
+function tryHandleExtendedUserDataAction(body, e) {
+  var action = body.action;
   var authRequiredActions = [
     'getUserReadings', 'saveUserReading', 'updateUserReading', 'deleteUserReading', 'toggleFavoriteReading',
     'getUserSettings', 'saveUserSettings',
@@ -25,45 +19,99 @@ function tryHandleExtendedUserDataAction(params, e) {
     'getCollections', 'createCollection', 'updateCollection', 'deleteCollection',
     'addReadingToCollection', 'removeReadingFromCollection',
     'getUserStats', 'getReadingCalendar',
+    'saveUserDaily', 'getUserDaily',
   ];
   if (authRequiredActions.indexOf(action) === -1) return null;
 
-  session = htFindSession_(params.session_token);
-  if (!session) return htRespond_(htFail_('Sesi tidak valid atau telah berakhir.'));
+  var session = htFindSession_(body.session_token);
+  if (!session) return jsonResponse(htFail_('Sesi tidak valid atau telah berakhir.'));
   var userId = session.userId;
 
   switch (action) {
-    case 'getUserReadings': return htRespond_(htGetUserReadings_(userId));
-    case 'saveUserReading': return htRespond_(htSaveReadingForUser_(userId, params.reading));
-    case 'updateUserReading': return htRespond_(htUpdateUserReading_(userId, params.reading_id, params.patch));
-    case 'deleteUserReading': return htRespond_(htDeleteUserReading_(userId, params.reading_id));
-    case 'toggleFavoriteReading': return htRespond_(htToggleFavoriteReading_(userId, params.reading_id, params.favorite));
-    case 'getUserSettings': return htRespond_(htGetUserSettings_(userId));
-    case 'saveUserSettings': return htRespond_(htSaveUserSettings_(userId, params));
-    case 'getFavoriteCards': return htRespond_(htGetFavoriteCards_(userId));
-    case 'saveFavoriteCard': return htRespond_(htSaveFavoriteCard_(userId, params.card_id));
-    case 'removeFavoriteCard': return htRespond_(htRemoveFavoriteCard_(userId, params.card_id));
-    case 'getCollections': return htRespond_(htGetCollections_(userId));
-    case 'createCollection': return htRespond_(htCreateCollection_(userId, params.name, params.description));
-    case 'updateCollection': return htRespond_(htUpdateCollection_(userId, params.collection_id, params.name, params.description));
-    case 'deleteCollection': return htRespond_(htDeleteCollection_(userId, params.collection_id));
-    case 'addReadingToCollection': return htRespond_(htAddReadingToCollection_(userId, params.collection_id, params.reading_id));
-    case 'removeReadingFromCollection': return htRespond_(htRemoveReadingFromCollection_(userId, params.collection_id, params.reading_id));
-    case 'getUserStats': return htRespond_(htGetUserStats_(userId));
-    case 'getReadingCalendar': return htRespond_(htGetReadingCalendar_(userId, params.month));
+    case 'getUserReadings': return jsonResponse(htGetUserReadings_(userId));
+    case 'saveUserReading': return jsonResponse(htSaveReadingForUser_(userId, body.reading));
+    case 'updateUserReading': return jsonResponse(htUpdateUserReading_(userId, body.reading_id, body.patch));
+    case 'deleteUserReading': return jsonResponse(htDeleteUserReading_(userId, body.reading_id));
+    case 'toggleFavoriteReading': return jsonResponse(htUpdateUserReading_(userId, body.reading_id, { favorite: !!body.favorite }));
+    case 'getUserSettings': return jsonResponse(htGetUserSettings_(userId));
+    case 'saveUserSettings': return jsonResponse(htSaveUserSettings_(userId, body));
+    case 'getFavoriteCards': return jsonResponse(htGetFavoriteCards_(userId));
+    case 'saveFavoriteCard': return jsonResponse(htSaveFavoriteCard_(userId, body.card_id));
+    case 'removeFavoriteCard': return jsonResponse(htRemoveFavoriteCard_(userId, body.card_id));
+    case 'getCollections': return jsonResponse(htGetCollections_(userId));
+    case 'createCollection': return jsonResponse(htCreateCollection_(userId, body.name, body.description));
+    case 'updateCollection': return jsonResponse(htUpdateCollection_(userId, body.collection_id, body.name, body.description));
+    case 'deleteCollection': return jsonResponse(htDeleteCollection_(userId, body.collection_id));
+    case 'addReadingToCollection': return jsonResponse(htAddReadingToCollection_(userId, body.collection_id, body.reading_id));
+    case 'removeReadingFromCollection': return jsonResponse(htRemoveReadingFromCollection_(userId, body.collection_id, body.reading_id));
+    case 'getUserStats': return jsonResponse(htGetUserStats_(userId));
+    case 'getReadingCalendar': return jsonResponse(htGetReadingCalendar_(userId, body.month));
+    case 'saveUserDaily': return jsonResponse(htSaveUserDaily_(userId, body));
+    case 'getUserDaily': return jsonResponse(htGetUserDaily_(userId, body.date));
     default: return null;
   }
 }
 
 /* ---------------------------------- Readings ---------------------------------- */
+// UserReadings columns: reading_id, user_id, created_at, question, category,
+// spread, cards, ai_result, favorite, personal_note, mood_before, mood_after
+//
+// `cards` stores a JSON blob of everything the flat schema has no column for:
+// { cards: SelectedCard[], spreadId, clarifyingCard, clarifyingNote, followUps, isOffline }
+
+function htRowToReading_(row) {
+  var extra = {};
+  try { extra = JSON.parse(row[6]) || {}; } catch (err) { extra = { cards: [] }; }
+  return {
+    id: row[0],
+    date: row[2],
+    question: row[3],
+    category: row[4],
+    spreadName: row[5],
+    spreadId: extra.spreadId || '',
+    cards: extra.cards || [],
+    aiResult: row[7],
+    favorite: row[8] === true || row[8] === 'true' || row[8] === 'TRUE',
+    personalNote: row[9] || '',
+    moodBefore: row[10] || '',
+    moodAfter: row[11] || '',
+    clarifyingCard: extra.clarifyingCard,
+    clarifyingNote: extra.clarifyingNote,
+    followUps: extra.followUps || [],
+    isOffline: extra.isOffline,
+  };
+}
+
+function htReadingToRow_(userId, reading, createdAt) {
+  var extra = JSON.stringify({
+    cards: reading.cards || [],
+    spreadId: reading.spreadId || '',
+    clarifyingCard: reading.clarifyingCard,
+    clarifyingNote: reading.clarifyingNote,
+    followUps: reading.followUps || [],
+    isOffline: reading.isOffline,
+  });
+  return [
+    reading.id,
+    userId,
+    createdAt,
+    reading.question || '',
+    reading.category || 'General',
+    reading.spreadName || '',
+    extra,
+    reading.aiResult || '',
+    !!reading.favorite,
+    reading.personalNote || '',
+    reading.moodBefore || '',
+    reading.moodAfter || '',
+  ];
+}
 
 function htGetUserReadings_(userId) {
   var rows = htSheet_('UserReadings').getDataRange().getValues();
   var readings = [];
   for (var i = 1; i < rows.length; i++) {
-    if (rows[i][1] === userId) {
-      try { readings.push(JSON.parse(rows[i][2])); } catch (err) { /* skip corrupt row */ }
-    }
+    if (rows[i][1] === userId) readings.push(htRowToReading_(rows[i]));
   }
   return { success: true, readings: readings };
 }
@@ -75,11 +123,11 @@ function htSaveReadingForUser_(userId, reading) {
   var now = new Date().toISOString();
   for (var i = 1; i < rows.length; i++) {
     if (rows[i][0] === reading.id && rows[i][1] === userId) {
-      sheet.getRange(i + 1, 3, 1, 4).setValues([[JSON.stringify(reading), !!reading.favorite, rows[i][4], now]]);
+      sheet.getRange(i + 1, 1, 1, 12).setValues([htReadingToRow_(userId, reading, rows[i][2])]);
       return { success: true };
     }
   }
-  sheet.appendRow([reading.id, userId, JSON.stringify(reading), !!reading.favorite, now, now]);
+  sheet.appendRow(htReadingToRow_(userId, reading, reading.date || now));
   return { success: true };
 }
 
@@ -88,10 +136,9 @@ function htUpdateUserReading_(userId, readingId, patch) {
   var rows = sheet.getDataRange().getValues();
   for (var i = 1; i < rows.length; i++) {
     if (rows[i][0] === readingId && rows[i][1] === userId) {
-      var current = {};
-      try { current = JSON.parse(rows[i][2]); } catch (err) { /* start fresh */ }
+      var current = htRowToReading_(rows[i]);
       var merged = Object.assign({}, current, patch || {});
-      sheet.getRange(i + 1, 3, 1, 4).setValues([[JSON.stringify(merged), !!merged.favorite, rows[i][4], new Date().toISOString()]]);
+      sheet.getRange(i + 1, 1, 1, 12).setValues([htReadingToRow_(userId, merged, rows[i][2])]);
       return { success: true };
     }
   }
@@ -102,16 +149,9 @@ function htDeleteUserReading_(userId, readingId) {
   var sheet = htSheet_('UserReadings');
   var rows = sheet.getDataRange().getValues();
   for (var i = 1; i < rows.length; i++) {
-    if (rows[i][0] === readingId && rows[i][1] === userId) {
-      sheet.deleteRow(i + 1);
-      return { success: true };
-    }
+    if (rows[i][0] === readingId && rows[i][1] === userId) { sheet.deleteRow(i + 1); break; }
   }
   return { success: true }; // idempotent
-}
-
-function htToggleFavoriteReading_(userId, readingId, favorite) {
-  return htUpdateUserReading_(userId, readingId, { favorite: !!favorite });
 }
 
 /* ---------------------------------- Settings ---------------------------------- */
@@ -129,11 +169,11 @@ function htGetUserSettings_(userId) {
   return { success: true, settings: null };
 }
 
-function htSaveUserSettings_(userId, params) {
+function htSaveUserSettings_(userId, body) {
   var sheet = htSheet_('UserSettings');
   var rows = sheet.getDataRange().getValues();
   var now = new Date().toISOString();
-  var row = [userId, params.language, params.sound, params.reduce_motion, params.animation_level, params.theme || 'dark', now];
+  var row = [userId, body.language, body.sound, body.reduce_motion, body.animation_level, body.theme || 'dark', now];
   for (var i = 1; i < rows.length; i++) {
     if (rows[i][0] === userId) {
       sheet.getRange(i + 1, 1, 1, row.length).setValues([row]);
@@ -159,7 +199,7 @@ function htSaveFavoriteCard_(userId, cardId) {
   var sheet = htSheet_('FavoriteCards');
   var rows = sheet.getDataRange().getValues();
   for (var i = 1; i < rows.length; i++) {
-    if (rows[i][0] === userId && rows[i][1] === cardId) return { success: true }; // already favorited
+    if (rows[i][0] === userId && String(rows[i][1]) === String(cardId)) return { success: true };
   }
   sheet.appendRow([userId, cardId, new Date().toISOString()]);
   return { success: true };
@@ -169,7 +209,7 @@ function htRemoveFavoriteCard_(userId, cardId) {
   var sheet = htSheet_('FavoriteCards');
   var rows = sheet.getDataRange().getValues();
   for (var i = 1; i < rows.length; i++) {
-    if (rows[i][0] === userId && rows[i][1] === cardId) { sheet.deleteRow(i + 1); break; }
+    if (rows[i][0] === userId && String(rows[i][1]) === String(cardId)) { sheet.deleteRow(i + 1); break; }
   }
   return { success: true };
 }
@@ -255,21 +295,46 @@ function htUserOwnsCollection_(userId, collectionId) {
   return false;
 }
 
+/* ------------------------------ Daily card history ------------------------------ */
+// UserDaily columns: user_id, date, card_id, orientation, reflection, streak
+
+function htSaveUserDaily_(userId, body) {
+  var sheet = htSheet_('UserDaily');
+  var rows = sheet.getDataRange().getValues();
+  var row = [userId, body.date, body.card_id, body.orientation, body.reflection || '', body.streak || 0];
+  for (var i = 1; i < rows.length; i++) {
+    if (rows[i][0] === userId && rows[i][1] === body.date) {
+      sheet.getRange(i + 1, 1, 1, row.length).setValues([row]);
+      return { success: true };
+    }
+  }
+  sheet.appendRow(row);
+  return { success: true };
+}
+
+function htGetUserDaily_(userId, date) {
+  var rows = htSheet_('UserDaily').getDataRange().getValues();
+  for (var i = 1; i < rows.length; i++) {
+    if (rows[i][0] === userId && rows[i][1] === date) {
+      return { success: true, daily: { date: rows[i][1], card_id: rows[i][2], orientation: rows[i][3], reflection: rows[i][4], streak: rows[i][5] } };
+    }
+  }
+  return { success: true, daily: null };
+}
+
 /* ---------------------------------- Stats / calendar ---------------------------------- */
 
 function htGetUserStats_(userId) {
   var readings = htGetUserReadings_(userId).readings;
   var spreadCounts = {}, cardCounts = {}, categoryCounts = {};
-  var dates = [];
   for (var i = 0; i < readings.length; i++) {
     var r = readings[i];
     spreadCounts[r.spreadName] = (spreadCounts[r.spreadName] || 0) + 1;
     categoryCounts[r.category] = (categoryCounts[r.category] || 0) + 1;
     if (r.cards) for (var j = 0; j < r.cards.length; j++) {
-      var name = r.cards[j].card.name;
-      cardCounts[name] = (cardCounts[name] || 0) + 1;
+      var name = r.cards[j].card ? r.cards[j].card.name : null;
+      if (name) cardCounts[name] = (cardCounts[name] || 0) + 1;
     }
-    dates.push(r.date);
   }
   var top = function (obj) {
     var best = null, bestCount = -1;
@@ -291,11 +356,11 @@ function htGetReadingCalendar_(userId, month) {
   var readings = htGetUserReadings_(userId).readings;
   var byDay = {};
   for (var i = 0; i < readings.length; i++) {
-    var day = readings[i].date ? readings[i].date.substring(0, 10) : null;
+    var day = readings[i].date ? String(readings[i].date).substring(0, 10) : null;
     if (!day || day.substring(0, 7) !== month) continue;
     byDay[day] = (byDay[day] || 0) + 1;
   }
   var days = [];
-  for (var key in byDay) days.push({ date: key, reading_count: byDay[key], has_daily_reflection: false });
+  for (var key in byDay) days.push({ date: key, reading_count: byDay[key] });
   return { success: true, days: days };
 }

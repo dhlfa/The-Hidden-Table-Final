@@ -1,60 +1,38 @@
 /**
  * Auth.gs — Google Sign-In + session handling for The Hidden Table.
  *
- * INTEGRATION (one line, does not touch your existing doPost):
- * At the very top of your existing `doPost(e)` function, before any of your
- * current logic, add:
- *
- *   function doPost(e) {
- *     var params = JSON.parse(e.postData.contents);
- *     var extended = tryHandleExtendedAction(params, e);
- *     if (extended) return extended;
- *     // ...your existing code continues unchanged below...
- *   }
- *
- * `tryHandleExtendedAction` returns `null` for any action it doesn't recognize
- * (i.e. every one of your existing actions: generateReading, getCards,
- * getSpreads, getDailyCard, saveReading), so your current dispatcher keeps
- * working exactly as before. It only intercepts the new auth/user-data actions
- * added by this file and by UserData.gs.
- *
- * SHEET SETUP — create these two tabs in your existing spreadsheet (same file
- * your Code.gs already writes to):
- *
- *   Users            | user_id | email | display_name | photo_url | provider | created_at
- *   Sessions         | session_token | user_id | created_at | expires_at
+ * Matches the real `doPost`/schema from this project (see SETUP.md for the
+ * exact one-line integration into your existing dispatcher).
  *
  * SECURITY NOTES:
  * - Every authenticated action requires a `session_token`. The server looks up
- *   the session row to resolve `user_id` — it NEVER trusts a client-supplied
+ *   the Sessions row to resolve `user_id` — it NEVER trusts a client-supplied
  *   user_id for anything.
- * - Session tokens are opaque random strings (not JWTs), stored server-side,
- *   and expire after SESSION_TTL_DAYS.
- * - Google ID tokens are verified via Google's tokeninfo endpoint before any
- *   session is created.
+ * - Session tokens are opaque random strings (not JWTs), stored server-side in
+ *   the `Sessions` sheet, and expire after SESSION_TTL_DAYS (also flip `active`
+ *   to false on logout instead of deleting, so you keep an audit trail).
+ * - Google ID tokens are verified via Google's tokeninfo endpoint and checked
+ *   against the `GOOGLE_CLIENT_ID` Script Property before any session is created.
+ * - The OAuth **Client Secret** is never used or stored here — the Google
+ *   Identity Services sign-in flow this app uses only needs the Client ID.
  */
 
 var SESSION_TTL_DAYS = 30;
 
-function tryHandleExtendedAction(params, e) {
-  var action = params.action;
+function tryHandleExtendedAction(body, e) {
+  var action = body.action;
   switch (action) {
-    case 'loginWithGoogle': return htRespond_(htLoginWithGoogle_(params));
-    case 'logout': return htRespond_(htLogout_(params));
-    case 'getCurrentUser': return htRespond_(htGetCurrentUser_(params));
-    case 'syncGuestData': return htRespond_(htSyncGuestData_(params));
+    case 'loginWithGoogle': return jsonResponse(htLoginWithGoogle_(body));
+    case 'logout': return jsonResponse(htLogout_(body));
+    case 'getCurrentUser': return jsonResponse(htGetCurrentUser_(body));
+    case 'syncGuestData': return jsonResponse(htSyncGuestData_(body));
     default:
-      // Not one of ours — let the caller's existing doPost handle it.
       if (typeof tryHandleExtendedUserDataAction === 'function') {
-        return tryHandleExtendedUserDataAction(params, e);
+        var handled = tryHandleExtendedUserDataAction(body, e);
+        if (handled) return handled;
       }
       return null;
   }
-}
-
-function htRespond_(payload) {
-  return ContentService.createTextOutput(JSON.stringify(payload))
-    .setMimeType(ContentService.MimeType.JSON);
 }
 
 function htFail_(message) {
@@ -62,16 +40,13 @@ function htFail_(message) {
 }
 
 function htSheet_(name) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sheet = ss.getSheetByName(name);
-  if (!sheet) {
-    sheet = ss.insertSheet(name);
-  }
+  var sheet = SPREADSHEET.getSheetByName(name);
+  if (!sheet) throw new Error('Sheet "' + name + '" tidak ditemukan. Jalankan setupUserDatabase() terlebih dahulu.');
   return sheet;
 }
 
-function htLoginWithGoogle_(params) {
-  var idToken = params.id_token;
+function htLoginWithGoogle_(body) {
+  var idToken = body.id_token;
   if (!idToken) return htFail_('id_token wajib diisi.');
 
   var verifyUrl = 'https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken);
@@ -84,7 +59,6 @@ function htLoginWithGoogle_(params) {
   if (response.getResponseCode() !== 200) return htFail_('Token Google tidak valid.');
 
   var payload = JSON.parse(response.getContentText());
-  // IMPORTANT: replace with your actual OAuth Client ID once you have one.
   var expectedAudience = PropertiesService.getScriptProperties().getProperty('GOOGLE_CLIENT_ID');
   if (expectedAudience && payload.aud !== expectedAudience) {
     return htFail_('Token Google tidak cocok dengan aplikasi ini.');
@@ -106,14 +80,17 @@ function htLoginWithGoogle_(params) {
   var photoUrl = payload.picture || '';
 
   if (userRowIndex === -1) {
-    usersSheet.appendRow([googleUserId, email, displayName, photoUrl, 'google', now]);
+    // user_id, email, display_name, photo_url, provider, created_at, last_login, status
+    usersSheet.appendRow([googleUserId, email, displayName, photoUrl, 'google', now, now, 'active']);
   } else {
     usersSheet.getRange(userRowIndex + 1, 2, 1, 4).setValues([[email, displayName, photoUrl, 'google']]);
+    usersSheet.getRange(userRowIndex + 1, 7, 1, 1).setValue(now); // last_login
   }
 
   var sessionToken = Utilities.getUuid() + Utilities.getUuid();
   var expiresAt = new Date(Date.now() + SESSION_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString();
-  htSheet_('Sessions').appendRow([sessionToken, googleUserId, now, expiresAt]);
+  // session_token, user_id, created_at, expires_at, active
+  htSheet_('Sessions').appendRow([sessionToken, googleUserId, now, expiresAt, true]);
 
   return {
     success: true,
@@ -127,6 +104,8 @@ function htFindSession_(sessionToken) {
   var sessions = htSheet_('Sessions').getDataRange().getValues();
   for (var i = 1; i < sessions.length; i++) {
     if (sessions[i][0] === sessionToken) {
+      var active = sessions[i][4];
+      if (active === false || active === 'false' || active === 'FALSE') return null;
       var expiresAt = new Date(sessions[i][3]);
       if (expiresAt.getTime() < Date.now()) return null; // expired
       return { rowIndex: i + 1, userId: sessions[i][1] };
@@ -145,24 +124,24 @@ function htFindUser_(userId) {
   return null;
 }
 
-function htLogout_(params) {
-  var session = htFindSession_(params.session_token);
-  if (session) htSheet_('Sessions').deleteRow(session.rowIndex);
+function htLogout_(body) {
+  var session = htFindSession_(body.session_token);
+  if (session) htSheet_('Sessions').getRange(session.rowIndex, 5, 1, 1).setValue(false); // active = false
   return { success: true };
 }
 
-function htGetCurrentUser_(params) {
-  var session = htFindSession_(params.session_token);
+function htGetCurrentUser_(body) {
+  var session = htFindSession_(body.session_token);
   if (!session) return htFail_('Sesi tidak valid atau telah berakhir.');
   var user = htFindUser_(session.userId);
   if (!user) return htFail_('Pengguna tidak ditemukan.');
   return { success: true, user: user };
 }
 
-function htSyncGuestData_(params) {
-  var session = htFindSession_(params.session_token);
+function htSyncGuestData_(body) {
+  var session = htFindSession_(body.session_token);
   if (!session) return htFail_('Sesi tidak valid atau telah berakhir.');
-  var readings = params.readings || [];
+  var readings = body.readings || [];
   var syncedCount = 0;
   for (var i = 0; i < readings.length; i++) {
     htSaveReadingForUser_(session.userId, readings[i]);

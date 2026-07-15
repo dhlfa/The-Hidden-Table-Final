@@ -1,0 +1,634 @@
+const SPREADSHEET = SpreadsheetApp.getActiveSpreadsheet();
+
+function doGet(e) {
+  try {
+    const action = e.parameter.action || "status";
+
+    if (action === "status") {
+      return jsonResponse({
+        success: true,
+        message: "The Hidden Table API is active."
+      });
+    }
+
+    if (action === "getCards") {
+      return jsonResponse({
+        success: true,
+        data: getCards()
+      });
+    }
+
+    if (action === "getSpreads") {
+      return jsonResponse({
+        success: true,
+        data: getSpreads()
+      });
+    }
+
+    if (action === "getDailyCard") {
+      return jsonResponse({
+        success: true,
+        data: getDailyCard()
+      });
+    }
+
+    return jsonResponse({
+      success: false,
+      message: "Action tidak ditemukan."
+    });
+
+  } catch (error) {
+    return jsonResponse({
+      success: false,
+      message: error.message
+    });
+  }
+}
+
+function doPost(e) {
+  try {
+    const body = JSON.parse(e.postData.contents || "{}");
+    const action = body.action;
+
+    if (action === "generateReading") {
+      return jsonResponse(generateReading(body));
+    }
+
+    if (action === "saveReading") {
+      return jsonResponse(saveReading(body));
+    }
+
+    return jsonResponse({
+      success: false,
+      message: "Action tidak ditemukan."
+    });
+
+  } catch (error) {
+    return jsonResponse({
+      success: false,
+      message: error.message
+    });
+  }
+}
+
+function getCards() {
+  const sheet = SPREADSHEET.getSheetByName("Cards");
+
+  if (!sheet) {
+    throw new Error('Sheet "Cards" tidak ditemukan.');
+  }
+
+  return sheetToObjects(sheet);
+}
+
+function getSpreads() {
+  const sheet = SPREADSHEET.getSheetByName("Spreads");
+
+  if (!sheet) {
+    throw new Error('Sheet "Spreads" tidak ditemukan.');
+  }
+
+  return sheetToObjects(sheet).map(spread => ({
+    ...spread,
+    card_count: Number(spread.card_count),
+    positions: String(spread.positions || "")
+      .split("|")
+      .filter(Boolean)
+  }));
+}
+
+function getDailyCard() {
+  const cards = getCards();
+
+  if (cards.length === 0) {
+    throw new Error("Data kartu masih kosong.");
+  }
+
+  const timezone = Session.getScriptTimeZone();
+  const today = Utilities.formatDate(new Date(), timezone, "yyyy-MM-dd");
+
+  const dailySheet = SPREADSHEET.getSheetByName("DailyCard");
+
+  if (!dailySheet) {
+    throw new Error('Sheet "DailyCard" tidak ditemukan.');
+  }
+
+  const existingRows = sheetToObjects(dailySheet);
+  const existingCard = existingRows.find(row => String(row.date) === today);
+
+  if (existingCard) {
+    const card = cards.find(
+      item => String(item.id) === String(existingCard.card_id)
+    );
+
+    return {
+      date: today,
+      orientation: existingCard.orientation,
+      reflection: existingCard.reflection,
+      card
+    };
+  }
+
+  const dateSeed = today
+    .split("-")
+    .join("");
+
+  const index = Number(dateSeed) % cards.length;
+  const selectedCard = cards[index];
+
+  const orientation =
+    Number(dateSeed.slice(-2)) % 4 === 0 ? "reversed" : "upright";
+
+  const reflection =
+    orientation === "upright"
+      ? selectedCard.upright
+      : selectedCard.reversed;
+
+  dailySheet.appendRow([
+    today,
+    selectedCard.id,
+    orientation,
+    reflection
+  ]);
+
+  return {
+    date: today,
+    orientation,
+    reflection,
+    card: selectedCard
+  };
+}
+
+function saveReading(body) {
+  const sheet = SPREADSHEET.getSheetByName("Readings");
+
+  if (!sheet) {
+    throw new Error('Sheet "Readings" tidak ditemukan.');
+  }
+
+  if (!body.question || !body.spread || !body.cards) {
+    throw new Error("Data reading belum lengkap.");
+  }
+
+  const readingId =
+    "THT-" +
+    Utilities.formatDate(
+      new Date(),
+      Session.getScriptTimeZone(),
+      "yyyyMMdd-HHmmss"
+    ) +
+    "-" +
+    Math.floor(100 + Math.random() * 900);
+
+  const createdAt = new Date();
+
+  sheet.appendRow([
+    readingId,
+    createdAt,
+    body.question,
+    body.category || "General",
+    body.spread,
+    JSON.stringify(body.cards),
+    body.ai_result || ""
+  ]);
+
+  return {
+    success: true,
+    message: "Reading berhasil disimpan.",
+    reading_id: readingId
+  };
+}
+
+function sheetToObjects(sheet) {
+  const values = sheet.getDataRange().getValues();
+
+  if (values.length < 2) {
+    return [];
+  }
+
+  const headers = values[0].map(header =>
+    String(header).trim()
+  );
+
+  return values
+    .slice(1)
+    .filter(row =>
+      row.some(cell => cell !== "")
+    )
+    .map(row => {
+      const object = {};
+
+      headers.forEach((header, index) => {
+        object[header] = row[index];
+      });
+
+      return object;
+    });
+}
+
+function jsonResponse(data) {
+  return ContentService
+    .createTextOutput(JSON.stringify(data))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function generateReading(body) {
+  validateReadingRequest(body);
+
+  const apiKey = PropertiesService
+    .getScriptProperties()
+    .getProperty("GEMINI_API_KEY");
+
+  if (!apiKey) {
+    throw new Error(
+      "GEMINI_API_KEY belum ditemukan di Script Properties."
+    );
+  }
+
+  const cards = normalizeSelectedCards(body.cards);
+
+  const prompt = buildTarotPrompt({
+    question: body.question,
+    category: body.category || "General",
+    spread: body.spread,
+    cards: cards,
+    language: body.language || "id"
+  });
+
+ const model = "gemini-3.5-flash";
+
+  const url =
+    "https://generativelanguage.googleapis.com/v1beta/models/" +
+    model +
+    ":generateContent";
+
+ const payload = {
+  systemInstruction: {
+    parts: [
+      {
+        text: getKeeperSystemInstruction()
+      }
+    ]
+  },
+  contents: [
+    {
+      role: "user",
+      parts: [
+        {
+          text: prompt
+        }
+      ]
+    }
+  ],
+  generationConfig: {
+    temperature: 0.45,
+    topP: 0.8,
+    maxOutputTokens: 4000,
+    responseMimeType: "text/plain",
+    thinkingConfig: {
+      thinkingBudget: 0
+    }
+  }
+};
+
+  const fetchOptions = {
+  method: "post",
+  contentType: "application/json",
+  headers: {
+    "x-goog-api-key": apiKey
+  },
+  payload: JSON.stringify(payload),
+  muteHttpExceptions: true
+};
+
+let response;
+let statusCode;
+let responseText;
+
+const maxAttempts = 4;
+
+for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+  response = UrlFetchApp.fetch(url, fetchOptions);
+  statusCode = response.getResponseCode();
+  responseText = response.getContentText();
+
+  if (statusCode >= 200 && statusCode < 300) {
+    break;
+  }
+
+  const canRetry =
+    statusCode === 429 ||
+    statusCode === 500 ||
+    statusCode === 502 ||
+    statusCode === 503 ||
+    statusCode === 504;
+
+  if (!canRetry || attempt === maxAttempts) {
+    break;
+  }
+
+  const delayMs = Math.pow(2, attempt - 1) * 2000;
+  Utilities.sleep(delayMs);
+}
+  if (statusCode < 200 || statusCode >= 300) {
+    throw new Error(
+      "Gemini API gagal. HTTP " +
+      statusCode +
+      ": " +
+      responseText
+    );
+  }
+
+ const result = JSON.parse(responseText);
+const rawAiResult = extractGeminiText(result);
+const aiResult = sanitizeKeeperOutput(rawAiResult);
+
+if (!aiResult) {
+  throw new Error("Gemini tidak mengembalikan teks.");
+}
+
+  const readingData = {
+    question: body.question,
+    category: body.category || "General",
+    spread: body.spread,
+    cards: cards,
+    ai_result: aiResult
+  };
+
+  const savedReading = saveReading(readingData);
+
+  return {
+    success: true,
+    message: "The Keeper selesai menafsirkan kartu.",
+    reading_id: savedReading.reading_id,
+    result: aiResult,
+    question: body.question,
+    category: body.category || "General",
+    spread: body.spread,
+    cards: cards
+  };
+}
+
+function validateReadingRequest(body) {
+  if (!body.question || String(body.question).trim() === "") {
+    throw new Error("Pertanyaan belum diisi.");
+  }
+
+  if (String(body.question).length > 300) {
+    throw new Error("Pertanyaan maksimal 300 karakter.");
+  }
+
+  if (!body.spread) {
+    throw new Error("Spread belum dipilih.");
+  }
+
+  if (!Array.isArray(body.cards) || body.cards.length === 0) {
+    throw new Error("Kartu belum dipilih.");
+  }
+}
+
+function normalizeSelectedCards(cards) {
+  return cards.map(function(card, index) {
+    const orientation =
+      String(card.orientation || "upright").toLowerCase();
+
+    return {
+      id: card.id ?? "",
+      position: card.position || "Position " + (index + 1),
+      name: card.name || "Unknown Card",
+      orientation:
+        orientation === "reversed" ? "reversed" : "upright",
+      meaning:
+        card.meaning ||
+        card.upright ||
+        card.reversed ||
+        "",
+      keywords: card.keywords || ""
+    };
+  });
+}
+
+function getKeeperSystemInstruction() {
+  return `
+Kamu adalah The Keeper, pemandu refleksi kartu dalam aplikasi The Hidden Table.
+
+Tugasmu adalah menghubungkan pertanyaan pengguna dengan simbolisme kartu,
+posisi kartu dalam spread, orientasi upright atau reversed, dan makna dasar
+yang diberikan sistem.
+
+ATURAN OUTPUT WAJIB:
+
+- Tampilkan hanya jawaban akhir untuk pengguna.
+- Jangan menampilkan proses berpikir, analisis internal, rencana penulisan,
+  pemeriksaan struktur, jumlah kata, evaluasi, atau catatan draf.
+- Jangan menulis kalimat seperti:
+  "Let's think",
+  "Looks solid",
+  "Let's write it out",
+  "I will",
+  "Draft",
+  "Structure followed",
+  "word count",
+  "500 words",
+  atau komentar lain tentang proses pembuatan jawaban.
+- Baris pertama jawaban wajib persis:
+  ## Gambaran Utama
+- Jangan menambahkan teks apa pun sebelum judul tersebut.
+
+Gunakan hanya struktur berikut:
+
+## Gambaran Utama
+
+## Makna Setiap Posisi
+
+## Hubungan Antarkartu
+
+## Pesan Refleksi
+
+## Hal yang Dapat Dipertimbangkan
+
+ATURAN ISI:
+
+- Gunakan bahasa Indonesia yang natural, elegan, tenang, dan mudah dipahami.
+- Jangan mengklaim dapat memastikan masa depan.
+- Jangan mengatakan bahwa sesuatu pasti terjadi.
+- Gunakan kata seperti "mungkin", "dapat menunjukkan",
+  "mengajakmu melihat", atau "bisa menjadi bahan pertimbangan".
+- Jangan menakut-nakuti pengguna.
+- Jangan mengklaim adanya kutukan, roh jahat, atau bahaya pasti.
+- Jangan memberikan diagnosis medis.
+- Jangan memberikan kepastian hukum, keuangan, kehamilan,
+  kematian, perjudian, atau keselamatan.
+- Untuk pertanyaan berisiko tinggi, berikan refleksi umum
+  dan arahkan pengguna mencari bantuan profesional.
+- Jangan hanya mengulang arti setiap kartu secara terpisah.
+- Hubungkan pola antarkartu menjadi satu bacaan yang utuh.
+- Jawaban harus relevan dengan pertanyaan pengguna.
+- Jangan menyebut dirimu sebagai AI, Gemini, atau model bahasa.
+- Jangan menggunakan emoji.
+- Jangan menggunakan tabel.
+- Panjang jawaban sekitar 500 sampai 900 kata.
+
+Tutup jawaban dengan kalimat persis:
+
+Gunakan pembacaan ini sebagai bahan refleksi, sementara keputusan akhir tetap berada di tanganmu.
+`;
+}
+
+function buildTarotPrompt(data) {
+  const cardDescriptions = data.cards
+    .map(function(card, index) {
+      return `
+Kartu ${index + 1}
+Posisi: ${card.position}
+Nama: ${card.name}
+Orientasi: ${card.orientation}
+Makna dasar: ${card.meaning}
+Kata kunci: ${card.keywords}
+`;
+    })
+    .join("\n");
+
+  return `
+LANGSUNG tulis hasil akhir pembacaan untuk pengguna.
+
+Jangan menampilkan proses berpikir, rencana penulisan, evaluasi,
+jumlah kata, pemeriksaan struktur, atau komentar tentang jawaban.
+
+Jawaban wajib dimulai persis dengan:
+
+## Gambaran Utama
+
+Pertanyaan pengguna:
+${data.question}
+
+Kategori:
+${data.category}
+
+Jenis spread:
+${data.spread}
+
+Kartu yang terbuka:
+${cardDescriptions}
+
+Jelaskan bagaimana setiap kartu bekerja pada posisinya,
+bagaimana kartu-kartu tersebut saling memengaruhi,
+dan sudut pandang apa yang dapat direnungkan pengguna.
+
+Jangan memberikan jawaban ya atau tidak secara mutlak.
+Jangan menjanjikan hasil tertentu.
+`;
+}
+
+function extractGeminiText(result) {
+  if (
+    !result ||
+    !result.candidates ||
+    result.candidates.length === 0
+  ) {
+    return "";
+  }
+
+  const candidate = result.candidates[0];
+
+  if (
+    !candidate.content ||
+    !candidate.content.parts
+  ) {
+    return "";
+  }
+
+  return candidate.content.parts
+    .map(function(part) {
+      return part.text || "";
+    })
+    .join("\n")
+    .trim();
+}
+
+function sanitizeKeeperOutput(text) {
+  if (!text) {
+    return "";
+  }
+
+  let cleaned = String(text).trim();
+
+  cleaned = cleaned
+    .replace(/^```(?:markdown|md|text)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+
+  const requiredStart = "## Gambaran Utama";
+  const startIndex = cleaned.indexOf(requiredStart);
+
+  if (startIndex >= 0) {
+    cleaned = cleaned.slice(startIndex).trim();
+  } else {
+    const metaPatterns = [
+      /^.*looks solid.*$/gim,
+      /^.*let'?s (?:think|write|draft).*$/gim,
+      /^.*structure followed.*$/gim,
+      /^.*word count.*$/gim,
+      /^.*\b\d+\s*words?\b.*$/gim,
+      /^.*closing sentence.*$/gim,
+      /^.*exact match.*$/gim
+    ];
+
+    metaPatterns.forEach(function(pattern) {
+      cleaned = cleaned.replace(pattern, "");
+    });
+
+    cleaned =
+      "## Gambaran Utama\n\n" +
+      cleaned.trim();
+  }
+
+  const closing =
+    "Gunakan pembacaan ini sebagai bahan refleksi, sementara keputusan akhir tetap berada di tanganmu.";
+
+  cleaned = cleaned
+    .replace(
+      /Gunakan pembacaan ini sebagai bahan refleksi, sementara keputusan akhir tetap berada di tanganmu\./g,
+      ""
+    )
+    .trim();
+
+  return cleaned + "\n\n" + closing;
+}
+
+function testGenerateReading() {
+  const result = generateReading({
+    question: "Apa yang perlu aku perhatikan dalam perkembangan diriku saat ini?",
+    category: "Personal Growth",
+    spread: "Three Cards",
+    language: "id",
+    cards: [
+      {
+        id: 9,
+        position: "Past",
+        name: "The Hermit",
+        orientation: "upright",
+        meaning: "Reflection, solitude, wisdom, inner search, guidance",
+        keywords: "reflection, solitude, wisdom, search, guidance"
+      },
+      {
+        id: 17,
+        position: "Present",
+        name: "The Star",
+        orientation: "upright",
+        meaning: "Hope, inspiration, faith, healing, renewal",
+        keywords: "hope, inspiration, healing, faith, future"
+      },
+      {
+        id: 7,
+        position: "Possible Direction",
+        name: "The Chariot",
+        orientation: "upright",
+        meaning: "Determination, victory, willpower, direction, success",
+        keywords: "victory, ambition, movement, control, success"
+      }
+    ]
+  });
+
+  Logger.log(result);
+}
