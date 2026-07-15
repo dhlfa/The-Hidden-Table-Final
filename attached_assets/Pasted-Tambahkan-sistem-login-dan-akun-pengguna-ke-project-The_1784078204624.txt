@@ -1,0 +1,698 @@
+Tambahkan sistem login dan akun pengguna ke project “The Hidden Table” yang sudah ada.
+
+PENTING:
+- Jangan gunakan Supabase.
+- Jangan gunakan Firebase.
+- Jangan membuat backend baru.
+- Gunakan Google Apps Script dan Google Spreadsheet yang sudah dipakai project.
+- Jangan mengganti URL Apps Script yang sudah berhasil.
+- Jangan mengubah integrasi Gemini AI.
+- Jangan merusak sistem spread, kartu, journal, daily reflection, animasi, atau desain yang sudah ada.
+- Guest mode dan localStorage harus tetap berfungsi.
+
+==================================================
+TUJUAN
+==================================================
+
+Tambahkan:
+
+1. Login dengan Google
+2. Guest mode
+3. Profile Chamber
+4. Cloud Reading Journal
+5. Sinkronisasi localStorage ke akun
+6. Favorite Cards
+7. Collections
+8. Reading Calendar
+9. Monthly Insight
+10. Account Settings
+
+Backend tetap menggunakan Google Apps Script dan Google Sheets.
+
+==================================================
+APPS SCRIPT DATABASE
+==================================================
+
+Spreadsheet sudah atau akan memiliki sheet:
+
+Users
+Sessions
+UserReadings
+UserSettings
+UserDaily
+FavoriteCards
+Collections
+CollectionReadings
+
+Jangan membuat database lain.
+
+Struktur sheet:
+
+Users:
+- user_id
+- email
+- display_name
+- photo_url
+- provider
+- created_at
+- last_login
+- status
+
+Sessions:
+- session_token
+- user_id
+- created_at
+- expires_at
+- active
+
+UserReadings:
+- reading_id
+- user_id
+- created_at
+- question
+- category
+- spread
+- cards
+- ai_result
+- favorite
+- personal_note
+- mood_before
+- mood_after
+
+UserSettings:
+- user_id
+- language
+- sound
+- reduce_motion
+- animation_level
+- theme
+- updated_at
+
+UserDaily:
+- user_id
+- date
+- card_id
+- orientation
+- reflection
+- streak
+
+FavoriteCards:
+- user_id
+- card_id
+- created_at
+
+Collections:
+- collection_id
+- user_id
+- name
+- description
+- created_at
+
+CollectionReadings:
+- collection_id
+- reading_id
+
+==================================================
+LOGIN GOOGLE
+==================================================
+
+Tambahkan halaman:
+
+- /login
+- /profile
+- /account-settings
+
+Gunakan Google Identity Services untuk login.
+
+Frontend harus:
+1. Menampilkan tombol “Continue with Google”
+2. Menerima Google credential / identity token
+3. Mengirim token tersebut ke Apps Script
+4. Menerima session_token dari Apps Script
+5. Menyimpan session_token di localStorage
+6. Memanggil getCurrentUser saat aplikasi dibuka
+7. Login otomatis jika session masih valid
+8. Kembali ke guest mode jika token invalid atau expired
+
+Jangan:
+- menyimpan password
+- membuat login email/password manual
+- menyimpan Google client secret di frontend
+- menyimpan identity token permanen
+- mencetak identity token atau session token ke console
+
+Gunakan environment variable untuk Google Client ID:
+
+VITE_GOOGLE_CLIENT_ID
+
+Jangan hardcode client secret.
+
+==================================================
+APPS SCRIPT ACTIONS YANG HARUS DIPAKAI
+==================================================
+
+Tambahkan dukungan frontend untuk action:
+
+POST loginWithGoogle
+POST logout
+POST syncGuestData
+POST saveUserReading
+POST updateUserReading
+POST deleteUserReading
+POST toggleFavoriteReading
+POST saveUserSettings
+POST saveFavoriteCard
+POST removeFavoriteCard
+POST createCollection
+POST updateCollection
+POST deleteCollection
+POST addReadingToCollection
+POST removeReadingFromCollection
+
+GET atau POST sesuai implementasi Apps Script:
+
+getCurrentUser
+getUserReadings
+getUserSettings
+getFavoriteCards
+getCollections
+getUserStats
+getReadingCalendar
+
+Setiap request user harus menyertakan:
+
+session_token
+
+Jangan mengirim user_id dari frontend sebagai sumber kebenaran.
+
+User identity harus ditentukan oleh Apps Script berdasarkan session_token.
+
+==================================================
+AUTH PROVIDER
+==================================================
+
+Buat:
+
+- AuthProvider
+- useAuth hook
+- AuthContext
+- auth loading state
+- currentUser
+- isAuthenticated
+- isGuest
+- loginWithGoogle
+- logout
+- refreshUser
+
+Contoh tipe user:
+
+interface AuthUser {
+  userId: string;
+  email: string;
+  displayName: string;
+  photoUrl?: string;
+  provider: string;
+  createdAt?: string;
+}
+
+Saat aplikasi dibuka:
+
+1. Baca session token dari localStorage.
+2. Jika tidak ada, gunakan guest mode.
+3. Jika ada, panggil getCurrentUser.
+4. Jika valid, isi currentUser.
+5. Jika invalid, hapus token dan gunakan guest mode.
+6. Jangan tampilkan white screen selama auth loading.
+7. Tampilkan loading screen bergaya The Hidden Table.
+
+==================================================
+PROFILE CHAMBER
+==================================================
+
+Buat halaman Profile Chamber yang menampilkan:
+
+- foto profil Google
+- display name
+- email
+- status member
+- total readings
+- daily streak
+- longest streak
+- favorite spread
+- most frequent card
+- most common category
+- recent reading
+
+Member level:
+
+0–2 readings:
+New Visitor
+
+3–7:
+Seeker
+
+8–15:
+Observer
+
+16–30:
+Reader
+
+31+:
+Keeper’s Witness
+
+Tambahkan progress menuju level berikutnya.
+
+Desain:
+- tetap gelap, emas, misterius
+- avatar dengan border emas
+- bukan dashboard admin biasa
+- responsive di HP dan desktop
+
+==================================================
+CLOUD READING JOURNAL
+==================================================
+
+Jika user guest:
+- tetap gunakan localStorage
+- semua fitur lama tetap berjalan
+
+Jika user login:
+- simpan reading ke Apps Script melalui saveUserReading
+- ambil journal melalui getUserReadings
+- Supaya cepat, localStorage boleh digunakan sebagai cache
+- data server menjadi sumber utama
+- jangan menyimpan reading duplikat
+- gunakan backend_reading_id atau reading_id sebagai identitas unik
+
+Journal harus mendukung:
+
+- search
+- filter spread
+- favorite only
+- sorting newest/oldest
+- open detail
+- edit personal note
+- mood before
+- mood after
+- delete
+- delete all milik user
+- share
+- save as image
+- collections
+
+==================================================
+GUEST DATA MIGRATION
+==================================================
+
+Saat guest login dan ada reading lokal:
+
+Tampilkan modal:
+
+“Pindahkan data lokal ke akun ini?”
+
+Pilihan:
+- Pindahkan Sekarang
+- Nanti
+- Jangan Pindahkan
+
+Jika user memilih pindahkan:
+
+1. Baca journal dari localStorage.
+2. Kirim ke action syncGuestData.
+3. Hindari duplikat.
+4. Tunggu respons success.
+5. Jangan hapus localStorage sebelum sync berhasil.
+6. Setelah berhasil, refresh cloud journal.
+7. Tampilkan toast sukses.
+
+Jika gagal:
+- data lokal tetap aman
+- tampilkan tombol Retry Sync
+
+==================================================
+USER SETTINGS
+==================================================
+
+Sinkronkan:
+
+- language
+- sound
+- reduce_motion
+- animation_level
+- theme
+
+Jika login:
+- simpan ke UserSettings melalui Apps Script
+- localStorage sebagai cache
+
+Jika guest:
+- tetap hanya localStorage
+
+==================================================
+FAVORITE CARDS
+==================================================
+
+Tambahkan favorite kartu dari Card Archive.
+
+Jika login:
+- simpan melalui saveFavoriteCard
+- hapus melalui removeFavoriteCard
+- ambil melalui getFavoriteCards
+
+Jika guest:
+- simpan di localStorage
+
+Tambahkan halaman atau filter:
+“My Favorite Cards”
+
+==================================================
+COLLECTIONS
+==================================================
+
+User dapat membuat collection:
+
+Contoh:
+- Love
+- Career
+- Personal Growth
+- Important
+- Read Again
+
+Fitur:
+
+- create
+- rename
+- delete
+- add reading
+- remove reading
+- lihat reading dalam collection
+
+Guest:
+- localStorage
+
+Logged-in:
+- Apps Script + Spreadsheet
+
+==================================================
+READING CALENDAR
+==================================================
+
+Buat kalender aktivitas user.
+
+Tampilkan:
+- hari dengan reading
+- daily reflection
+- personal note
+- streak
+- jumlah activity per hari
+
+Klik tanggal:
+- tampilkan activity hari tersebut
+
+Gunakan data getReadingCalendar atau data journal yang sudah diambil.
+
+Jangan panggil Gemini untuk fitur ini.
+
+==================================================
+MONTHLY INSIGHT
+==================================================
+
+Buat halaman Monthly Insight.
+
+Tampilkan:
+
+- total reading bulan ini
+- spread paling sering
+- kartu paling sering muncul
+- kategori paling sering
+- mood paling sering
+- daily reflection count
+- current streak
+- longest streak
+
+Hitung dari data user.
+
+Jangan panggil Gemini hanya untuk statistik.
+
+==================================================
+CONTINUE UNFINISHED READING
+==================================================
+
+Simpan draft reading sementara:
+
+- pertanyaan
+- kategori
+- spread
+- selected cards
+- current step
+- created_at
+
+Jika user kembali:
+- tampilkan “Continue unfinished reading”
+
+Guest:
+- localStorage
+
+Logged-in:
+- boleh tetap localStorage untuk MVP
+
+Jangan otomatis mengirim AI request ketika restore draft.
+
+==================================================
+NAVIGATION
+==================================================
+
+Di Main Chamber tambahkan:
+
+Saat guest:
+- tombol Sign In
+- label “Sign in to sync”
+- Guest badge kecil
+
+Saat login:
+- avatar kecil
+- display name
+- menu dropdown:
+  - Profile Chamber
+  - Cloud Journal
+  - Favorite Cards
+  - Collections
+  - Reading Calendar
+  - Monthly Insight
+  - Account Settings
+  - Logout
+
+Pastikan menu mobile nyaman digunakan.
+
+==================================================
+ACCOUNT SETTINGS
+==================================================
+
+Buat halaman Account Settings.
+
+Fitur:
+- lihat email
+- lihat provider login
+- logout
+- download my data
+- delete all my readings
+- delete account data
+- sign out
+
+Default semua reading harus private.
+
+Tambahkan konfirmasi berlapis untuk aksi hapus.
+
+==================================================
+API SERVICE
+==================================================
+
+Buat service terpisah:
+
+src/services/authApi.ts
+src/services/userDataApi.ts
+
+Gunakan URL Apps Script yang sudah ada di project.
+
+Jangan mengganti endpoint.
+
+Gunakan request dengan:
+
+Content-Type: text/plain;charset=utf-8
+
+Contoh:
+
+fetch(API_URL, {
+  method: "POST",
+  headers: {
+    "Content-Type": "text/plain;charset=utf-8"
+  },
+  body: JSON.stringify(payload),
+  redirect: "follow"
+})
+
+Tambahkan:
+
+- timeout 150 detik
+- AbortController
+- response text logging aman
+- parsing JSON aman
+- pesan error backend sebenarnya
+- retry manual
+- jangan request ganda
+- request guard untuk React Strict Mode
+
+Jangan log token.
+
+==================================================
+SECURITY
+==================================================
+
+Frontend wajib:
+
+- jangan percaya user_id dari UI
+- selalu kirim session_token
+- jangan simpan password
+- jangan simpan client secret
+- jangan log identity token
+- jangan log session token
+- jangan tampilkan detail error sensitif
+- jangan expose API key Gemini
+- semua data default private
+
+Tambahkan timeout dan session expiry handling.
+
+Jika session expired:
+- hapus token
+- pindah ke guest mode
+- tampilkan toast “Your session has expired.”
+
+==================================================
+ERROR HANDLING
+==================================================
+
+Tambahkan:
+
+- Error Boundary
+- auth loading screen
+- API error state
+- retry
+- offline state
+- sync failed state
+- empty state
+- safe defaults
+
+Jangan tampil white screen.
+
+Gunakan:
+
+cards ?? []
+journal ?? []
+collections ?? []
+favorites ?? []
+user ?? null
+
+Jangan `.map()` pada undefined.
+
+==================================================
+UI DAN ANIMASI
+==================================================
+
+Pertahankan desain utama.
+
+Tambahkan animasi:
+
+Login page:
+- fade dari kabut
+- panel login muncul dari bawah
+- tombol Google memiliki glow emas tipis
+- jangan gunakan animasi berlebihan
+
+Profile:
+- avatar fade + scale
+- statistik muncul stagger
+- member level progress animasi ringan
+
+Cloud Journal:
+- sync indicator kecil
+- item masuk stagger
+- favorite glow tipis
+- delete fade out
+
+Navigation:
+- avatar dropdown fade
+- mobile drawer halus
+
+Loading:
+- gunakan simbol mistis
+- jangan spinner biasa
+
+==================================================
+RESPONSIVE
+==================================================
+
+Pastikan:
+
+- tidak ada horizontal scroll
+- tombol minimal 44px
+- login page nyaman di HP
+- profile stats menjadi grid 2 kolom di mobile
+- dropdown tidak keluar layar
+- modal migrasi tidak keluar layar
+- kalender responsif
+- journal tetap terbaca
+
+==================================================
+TESTING WAJIB
+==================================================
+
+Tes:
+
+1. Guest mode tetap bekerja
+2. Login Google berhasil
+3. Session tetap ada setelah refresh
+4. Invalid token kembali ke guest
+5. Logout berhasil
+6. Profile tampil
+7. Guest journal tetap tersimpan
+8. Cloud journal berhasil
+9. Guest data migration berhasil
+10. Duplikat tidak tercipta
+11. Favorite reading tersinkron
+12. Favorite cards tersinkron
+13. Collections bekerja
+14. Calendar tampil
+15. Monthly Insight benar
+16. Settings tersinkron
+17. Offline fallback bekerja
+18. Session expired ditangani
+19. Mobile view
+20. npm run build berhasil
+21. TypeScript tanpa error
+22. Tidak ada white screen
+
+==================================================
+BATASAN
+==================================================
+
+Jangan:
+- memakai Supabase
+- memakai Firebase
+- memakai database baru
+- mengganti Apps Script URL
+- mengubah Gemini integration
+- menghapus localStorage
+- membuat password manual
+- membuat fake login
+- membuat tombol tanpa fungsi
+- hanya membuat UI tanpa logika
+
+Sebelum selesai, tampilkan ringkasan:
+
+- file yang diubah
+- fitur login yang ditambahkan
+- action Apps Script yang dibutuhkan
+- fitur yang sudah aktif
+- fitur yang masih menunggu backend
+- hasil build
+- hasil typecheck
