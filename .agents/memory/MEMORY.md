@@ -1,0 +1,3 @@
+- [Apps Script single dispatcher](apps-script-single-dispatcher.md) — GAS projects allow only one global doPost/doGet; add new backend actions via a router function, not a second doPost.
+- [No Replit Google Sign-In integration](google-signin-no-integration.md) — Google Identity Services (Sign in with Google) has no Replit connector; user must create their own OAuth Client ID in Google Cloud Console.
+- [Hidden Table HMR hook-order false alarm](hidden-table-hmr-white-screen.md) — "white screen" / hook-order errors during active dev editing were stale Vite HMR state, not real bugs; a workflow restart cleared them.

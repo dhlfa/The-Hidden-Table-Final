@@ -1,8 +1,17 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { AnimationIntensity, Language, Settings, TextSize } from '../types';
+import { getSessionToken } from '../services/session';
+import { getUserSettings, saveUserSettings } from '../services/userDataApi';
 
 const STORAGE_KEY = 'the-hidden-table:settings';
 const SETTINGS_EVENT = 'the-hidden-table:settings-updated';
+
+/** Fetches the server copy of settings once per authenticated session, mirroring `useJournal`. */
+let serverSettingsFetched = false;
+
+export function clearServerSettingsCache(): void {
+  serverSettingsFetched = false;
+}
 
 const defaultSettings: Settings = {
   soundEnabled: false,
@@ -89,10 +98,32 @@ export function useSettings() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!getSessionToken() || serverSettingsFetched) return;
+    serverSettingsFetched = true;
+    getUserSettings()
+      .then((serverSettings) => {
+        if (!serverSettings) return;
+        setSettings((prev) => {
+          const next = normalizeSettings({ ...prev, ...serverSettings });
+          writeSettings(next);
+          return next;
+        });
+      })
+      .catch(() => {
+        serverSettingsFetched = false; // retry later
+      });
+  }, []);
+
   const update = useCallback((partial: Partial<Settings>) => {
     setSettings((prev) => {
       const next = normalizeSettings({ ...prev, ...partial });
       writeSettings(next);
+      if (getSessionToken()) {
+        saveUserSettings(next).catch((error) => {
+          console.warn('[HiddenTable] Gagal sinkronisasi pengaturan:', error instanceof Error ? error.message : error);
+        });
+      }
       return next;
     });
   }, []);

@@ -5,6 +5,8 @@ import { SoundToggle } from '../components/ui/SoundToggle';
 import { Navigation } from '../components/ui/Navigation';
 import { OnboardingModal } from '../components/ui/OnboardingModal';
 import { ToastProvider } from '../components/ui/Toast';
+import { AccountMenu } from '../components/auth/AccountMenu';
+import { GuestMigrationModal } from '../components/auth/GuestMigrationModal';
 import { useSettings } from '../hooks/useSettings';
 import { soundManager } from '../services/sound';
 
@@ -40,13 +42,14 @@ export function AppLayout() {
     <ToastProvider>
       <div className="min-h-screen relative">
         <AmbientBackground intensity={settings.animationIntensity} />
-        <div className="absolute top-4 right-4 z-50 hidden md:block"><SoundToggle /></div>
-        {showNav && <div className="md:hidden absolute top-4 right-4 z-50"><SoundToggle /></div>}
+        <div className="absolute top-4 right-4 z-50 hidden md:flex items-center gap-2"><SoundToggle /><AccountMenu /></div>
+        {showNav && <div className="md:hidden absolute top-4 right-4 z-50 flex items-center gap-2"><SoundToggle /><AccountMenu /></div>}
         {showNav && <Navigation />}
         <div className={showNav ? 'pb-20 md:pb-0 md:pt-20' : ''}>
           <Outlet />
         </div>
         {showOnboarding && <OnboardingModal onClose={dismissOnboarding} />}
+        <GuestMigrationModal />
       </div>
     </ToastProvider>
   );

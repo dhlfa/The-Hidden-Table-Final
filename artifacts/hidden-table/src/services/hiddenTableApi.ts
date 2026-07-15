@@ -5,6 +5,9 @@ const DEFAULT_API_URL =
 
 const API_URL = (import.meta.env.VITE_HIDDEN_TABLE_API_URL || DEFAULT_API_URL).trim();
 
+/** Same Apps Script endpoint, exposed for the auth/user-data services so no second URL is ever introduced. */
+export const HIDDEN_TABLE_API_URL = API_URL;
+
 /** Single source of truth for the question length cap, shared by UI and request validation. */
 export const QUESTION_MAX_LENGTH = 300;
 

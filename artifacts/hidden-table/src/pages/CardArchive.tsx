@@ -1,12 +1,13 @@
 import { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, X } from 'lucide-react';
+import { Search, X, Heart } from 'lucide-react';
 import { PageTransition } from '../components/ui/PageTransition';
 import { BackButton } from '../components/ui/BackButton';
 import { SectionTitle } from '../components/ui/SectionTitle';
 import { TarotCard } from '../components/cards/CardFaces';
 import { tarotCards } from '../data/cards';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import { useFavoriteCards } from '../hooks/useFavoriteCards';
 import type { TarotCardData } from '../types';
 
 type Filter = 'All' | 'Major' | 'Fire' | 'Water' | 'Air' | 'Earth';
@@ -17,6 +18,7 @@ export function CardArchive() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('All');
   const [selected, setSelected] = useState<TarotCardData | null>(null);
+  const { isFavorite, toggleFavorite } = useFavoriteCards();
   useEscapeKey(() => setSelected(null));
 
   const filtered = useMemo(() => tarotCards.filter((card) => {
@@ -70,6 +72,16 @@ export function CardArchive() {
                 onClick={(e) => e.stopPropagation()} className="glass-panel rounded-2xl p-6 max-w-md w-full max-h-[80vh] overflow-y-auto relative">
                 <button onClick={() => setSelected(null)} className="absolute top-4 right-4 text-muted hover:text-cream transition-colors touch-target">
                   <X className="w-5 h-5" strokeWidth={1.5} />
+                </button>
+                <button
+                  onClick={() => toggleFavorite(selected.id)}
+                  aria-label={isFavorite(selected.id) ? 'Hapus dari favorit' : 'Tandai sebagai favorit'}
+                  className="absolute top-4 left-4 touch-target"
+                >
+                  <Heart
+                    className={`w-5 h-5 transition-colors ${isFavorite(selected.id) ? 'fill-gold/70 text-gold/70' : 'text-muted hover:text-gold/60'}`}
+                    strokeWidth={1.5}
+                  />
                 </button>
                 <div className="flex flex-col items-center mb-4"><TarotCard card={selected} orientation="upright" revealed size="lg" /></div>
                 <h3 className="font-cinzel text-xl text-cream text-center mb-1">{selected.name}</h3>

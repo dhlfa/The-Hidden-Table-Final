@@ -116,3 +116,38 @@ export const MEMBER_LEVELS: MemberLevel[] = [
   { id: 'sage', name: 'Bijak Malam', minReadings: 40 },
   { id: 'keeper', name: 'Penjaga Meja', minReadings: 100 },
 ];
+
+/** Authenticated user profile, as returned by the Apps Script `getCurrentUser` / `loginWithGoogle` actions. */
+export interface AuthUser {
+  userId: string;
+  email: string;
+  displayName: string;
+  photoUrl?: string;
+  provider: string;
+  createdAt?: string;
+}
+
+/** A user-created grouping of saved readings (e.g. "Love", "Career"). */
+export interface Collection {
+  id: string;
+  name: string;
+  description?: string;
+  createdAt: string;
+  readingIds: string[];
+}
+
+/** A favorited tarot card, tracked independently of any specific reading. */
+export interface FavoriteCard {
+  cardId: number;
+  createdAt: string;
+}
+
+/** An in-progress reading the user has not finished submitting, restorable on return. */
+export interface ReadingDraft {
+  question: string;
+  category: string;
+  spreadId: string;
+  selectedCards: SelectedCard[];
+  step: 'room' | 'cards';
+  createdAt: string;
+}
